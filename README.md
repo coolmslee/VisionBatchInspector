@@ -6,15 +6,17 @@ Standalone Windows utility for running the existing Cognex VisionPro inspection 
 
 - Windows with .NET Framework 4.7.2 targeting pack
 - Cognex VisionPro installed and licensed
-- The CAM1 and CAM2 `.vpp` jobs used by the production application
+- The `.vpp` job for each camera to inspect
 
 The project defaults `CognexVisionProDir` to `C:\Program Files\Cognex\VisionPro\ReferencedAssemblies`. Override that MSBuild property if VisionPro is installed elsewhere.
 
 ## Run
 
 1. Open `VisionBatchInspector.sln` in Visual Studio.
-2. Select the CAM1 and CAM2 image folders and their corresponding `.vpp` files.
+2. Select the image folder and corresponding `.vpp` file for CAM1, CAM2, or both. Leave both fields unselected for any camera not being inspected; use **선택 해제** to clear a camera's selection.
 3. Select **검사 시작** to inspect supported image files in each folder (top-level only; `.bmp`, `.jpg`, `.jpeg`, `.png`, `.tif`, `.tiff`).
 4. Review OK/NG/error results in the table and use **CSV 저장** to export them.
 
 Each folder is processed in filename order. Each image is run through its camera's VisionPro job, and the result uses the same `CogDataAnalysisTool1.Results.AggregatePass` check as the production inspection code.
+
+NG images are saved as PNG files under `<image folder>\NG\<camera>\<run ID>`. The original filename, including its extension, is retained before `.png`; the source image is not modified. As in the production application, red outlines mark blobs from `CogBlobTool` tools whose names match failed data analysis entries. If no such boundary is available, the image is saved without an outline and the result detail reports this. If the converted image is unavailable, the original is saved without outlines. Image-save or boundary-extraction failures are also reported in the result detail without changing the NG judgment.

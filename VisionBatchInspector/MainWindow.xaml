@@ -14,13 +14,14 @@
         <StackPanel Grid.Row="0" Margin="0,0,0,14">
             <TextBlock FontSize="22" FontWeight="SemiBold" Text="폴더 이미지 일괄 검사" />
             <TextBlock Margin="0,5,0,0" Foreground="Gray"
-                       Text="CAM별 VPP와 이미지 폴더를 지정하면 폴더 바로 아래 이미지 파일을 모두 검사합니다." />
+                       Text="검사할 CAM의 VPP와 이미지 폴더를 지정하세요. CAM 하나만 선택해도 검사할 수 있습니다." />
         </StackPanel>
 
         <Grid Grid.Row="1" Margin="0,0,0,14">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="70" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
@@ -35,12 +36,14 @@
             <TextBox x:Name="Cam1FolderText" Grid.Row="0" Grid.Column="1" Margin="4" VerticalContentAlignment="Center" />
             <Button Grid.Row="0" Grid.Column="2" Margin="4" Padding="12,5" Click="BrowseFolder_Click" Tag="1" Content="폴더 선택" />
             <Button Grid.Row="0" Grid.Column="3" Margin="4" Padding="12,5" Click="BrowseVpp_Click" Tag="1" Content="VPP 선택" />
+            <Button Grid.Row="0" Grid.Column="4" Margin="4" Padding="12,5" Click="ClearCamera_Click" Tag="1" Content="선택 해제" />
 
             <TextBlock x:Name="Cam1VppText" Grid.Row="1" Grid.Column="1" Margin="4,0,4,4" Foreground="DimGray" Text="VPP: 미선택" TextTrimming="CharacterEllipsis" />
             <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" FontWeight="Bold" Text="CAM2" />
             <TextBox x:Name="Cam2FolderText" Grid.Row="2" Grid.Column="1" Margin="4" VerticalContentAlignment="Center" />
             <Button Grid.Row="2" Grid.Column="2" Margin="4" Padding="12,5" Click="BrowseFolder_Click" Tag="2" Content="폴더 선택" />
             <Button Grid.Row="2" Grid.Column="3" Margin="4" Padding="12,5" Click="BrowseVpp_Click" Tag="2" Content="VPP 선택" />
+            <Button Grid.Row="2" Grid.Column="4" Margin="4" Padding="12,5" Click="ClearCamera_Click" Tag="2" Content="선택 해제" />
             <TextBlock x:Name="Cam2VppText" Grid.Row="3" Grid.Column="1" Margin="4,0,4,0" Foreground="DimGray" Text="VPP: 미선택" TextTrimming="CharacterEllipsis" />
         </Grid>
 

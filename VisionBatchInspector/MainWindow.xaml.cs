@@ -1,11 +1,15 @@
 using Cognex.VisionPro;
+using Cognex.VisionPro.Blob;
+using Cognex.VisionPro.Display;
 using Cognex.VisionPro.ImageFile;
 using Cognex.VisionPro.ImageProcessing;
 using Cognex.VisionPro.ResultsAnalysis;
 using Cognex.VisionPro.ToolGroup;
 using Microsoft.Win32;
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -27,6 +31,8 @@ namespace VisionBatchInspector
             new ObservableCollection<InspectionResult>();
 
         private Thread _inspectionThread;
+        private string _cam1Vpp = "";
+        private string _cam2Vpp = "";
 
         public MainWindow()
         {
@@ -64,18 +70,48 @@ namespace VisionBatchInspector
             if (dialog.ShowDialog() != true) return;
 
             if (button.Tag.ToString() == "1")
+            {
+                _cam1Vpp = dialog.FileName;
                 Cam1VppText.Text = dialog.FileName;
+            }
             else
+            {
+                _cam2Vpp = dialog.FileName;
                 Cam2VppText.Text = dialog.FileName;
+            }
+        }
+
+        private void ClearCamera_Click(object sender, RoutedEventArgs e)
+        {
+            if (((Button)sender).Tag.ToString() == "1")
+            {
+                Cam1FolderText.Text = "";
+                Cam1VppText.Text = "VPP: 미선택";
+                _cam1Vpp = "";
+            }
+            else
+            {
+                Cam2FolderText.Text = "";
+                Cam2VppText.Text = "VPP: 미선택";
+                _cam2Vpp = "";
+            }
         }
 
         private void RunInspection_Click(object sender, RoutedEventArgs e)
         {
             var inputs = new[]
             {
-                new CameraInput("CAM1", Cam1FolderText.Text.Trim(), Cam1VppText.Text),
-                new CameraInput("CAM2", Cam2FolderText.Text.Trim(), Cam2VppText.Text)
-            };
+                new CameraInput("CAM1", Cam1FolderText.Text.Trim(), _cam1Vpp),
+                new CameraInput("CAM2", Cam2FolderText.Text.Trim(), _cam2Vpp)
+            }
+            .Where(input => !string.IsNullOrWhiteSpace(input.Folder) || !string.IsNullOrWhiteSpace(input.Vpp))
+            .ToArray();
+
+            if (inputs.Length == 0)
+            {
+                MessageBox.Show("검사할 CAM의 이미지 폴더와 VPP 파일을 선택하세요.", "검사 설정", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
 
             foreach (var input in inputs)
             {
@@ -163,6 +199,8 @@ namespace VisionBatchInspector
             }
 
             CogToolGroup job = null;
+            var ngFolder = Path.Combine(input.Folder, "NG", input.Camera,
+                DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_" + Guid.NewGuid().ToString("N"));
             try
             {
                 job = CogSerializer.LoadObjectFromFile(input.Vpp) as CogToolGroup;
@@ -195,12 +233,19 @@ namespace VisionBatchInspector
                         var passed = analysis.RunStatus.Result != CogToolResultConstants.Error
                             && analysis.Results != null
                             && analysis.Results.AggregatePass;
+                        var detail = (index + 1) + " / " + imagePaths.Length;
+                        if (!passed)
+                        {
+                            var convertedImage = imageConvert.RunStatus.Result == CogToolResultConstants.Error
+                                ? null : imageConvert.OutputImage;
+                            detail += SaveNgImage(job, analysis, convertedImage, image, ngFolder, path);
+                        }
                         AddResult(new InspectionResult
                         {
                             Camera = input.Camera,
                             FileName = Path.GetFileName(path),
                             Result = passed ? "OK" : "NG",
-                            Detail = (index + 1) + " / " + imagePaths.Length
+                            Detail = detail
                         });
                     }
                     catch (Exception ex)
@@ -229,6 +274,81 @@ namespace VisionBatchInspector
             {
                 if (job != null && System.Runtime.InteropServices.Marshal.IsComObject(job))
                     System.Runtime.InteropServices.Marshal.ReleaseComObject(job);
+            }
+        }
+
+        private static string SaveNgImage(CogToolGroup job, CogDataAnalysisTool analysis,
+            ICogImage convertedImage, ICogImage sourceImage, string folder, string sourcePath)
+        {
+            var graphics = new List<ICogGraphic>();
+            string warning = convertedImage == null ? " (변환 이미지가 없어 원본 저장; NG 위치 표시 불가)" : "";
+            try
+            {
+                if (convertedImage != null && analysis.RunStatus.Result != CogToolResultConstants.Error
+                    && analysis.Results != null)
+                {
+                    for (int toolIndex = 0; toolIndex < job.Tools.Count; toolIndex++)
+                    {
+                        var blobTool = job.Tools[toolIndex] as CogBlobTool;
+                        if (blobTool == null || blobTool.RunStatus.Result == CogToolResultConstants.Error
+                            || blobTool.Results == null) continue;
+
+                        bool failed = false;
+                        for (int i = 0; i < analysis.RunParams.Count && i < analysis.Results.Count; i++)
+                        {
+                            if (analysis.RunParams[i].Name == blobTool.Name
+                                && analysis.Results[i] != null && !analysis.Results[i].Pass)
+                            {
+                                failed = true;
+                                break;
+                            }
+                        }
+                        if (!failed) continue;
+
+                        var blobs = blobTool.Results.GetBlobs(true);
+                        if (blobs == null) continue;
+                        for (int i = 0; i < blobs.Count; i++)
+                        {
+                            var boundary = blobs[i].GetBoundary();
+                            if (boundary == null) continue;
+                            boundary.Color = CogColorConstants.Red;
+                            boundary.LineWidthInScreenPixels = 3;
+                            graphics.Add(boundary);
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                graphics.Clear();
+                warning = " (NG 위치 추출 실패: " + ex.Message + ")";
+            }
+
+            if (graphics.Count == 0 && warning.Length == 0)
+                warning = " (표시할 NG Blob 경계 없음)";
+
+            try
+            {
+                Directory.CreateDirectory(folder);
+                var outputPath = Path.Combine(folder, Path.GetFileName(sourcePath) + ".png");
+                using (var container = new Forms.Control())
+                using (var display = new CogDisplay())
+                {
+                    ((System.ComponentModel.ISupportInitialize)display).BeginInit();
+                    container.Controls.Add(display);
+                    ((System.ComponentModel.ISupportInitialize)display).EndInit();
+                    display.Image = convertedImage ?? sourceImage;
+                    for (int i = 0; i < graphics.Count; i++)
+                        display.StaticGraphics.Add(graphics[i], i.ToString());
+                    using (var bitmap = display.CreateContentBitmap(CogDisplayContentBitmapConstants.Image))
+                    using (var output = new FileStream(outputPath, FileMode.CreateNew, FileAccess.Write))
+                        bitmap.Save(output, ImageFormat.Png);
+                }
+                return " | NG 이미지: " + outputPath + warning;
+            }
+            catch (Exception ex)
+            {
+                return " | NG 이미지 저장 실패: " + ex.Message + warning;
             }
         }
 
