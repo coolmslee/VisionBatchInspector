@@ -72,7 +72,7 @@ namespace VisionBatchInspector
 
             await Task.Run(() => inspectionThread.Join());
             _shutdownComplete = true;
-            Close();
+            Dispatcher.BeginInvoke(new Action(Close));
         }
 
         private void BrowseFolder_Click(object sender, RoutedEventArgs e)
