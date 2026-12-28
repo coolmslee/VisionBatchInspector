@@ -9,11 +9,13 @@ using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using Forms = System.Windows.Forms;
@@ -31,6 +33,8 @@ namespace VisionBatchInspector
             new ObservableCollection<InspectionResult>();
 
         private Thread _inspectionThread;
+        private volatile bool _shutdownRequested;
+        private bool _shutdownComplete;
         private string _cam1Vpp = "";
         private string _cam2Vpp = "";
 
@@ -38,6 +42,37 @@ namespace VisionBatchInspector
         {
             InitializeComponent();
             DataContext = this;
+        }
+
+        private void Exit_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
+        }
+
+        protected override async void OnClosing(CancelEventArgs e)
+        {
+            base.OnClosing(e);
+            if (e.Cancel || _shutdownComplete)
+                return;
+
+            if (_shutdownRequested)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            var inspectionThread = _inspectionThread;
+            if (inspectionThread == null || !inspectionThread.IsAlive)
+                return;
+
+            e.Cancel = true;
+            _shutdownRequested = true;
+            MainContent.IsEnabled = false;
+            StatusText.Text = "현재 검사를 마치고 종료하는 중...";
+
+            await Task.Run(() => inspectionThread.Join());
+            _shutdownComplete = true;
+            Close();
         }
 
         private void BrowseFolder_Click(object sender, RoutedEventArgs e)
@@ -138,17 +173,21 @@ namespace VisionBatchInspector
                 {
                     foreach (var input in inputs)
                     {
+                        if (_shutdownRequested) break;
                         InspectFolder(input);
                     }
                 }
                 catch (Exception ex)
                 {
+                    if (_shutdownRequested)
+                        System.Diagnostics.Trace.TraceError("Inspection stopped during shutdown: {0}", ex);
                     Dispatcher.Invoke(() => StatusText.Text = "검사 중단: " + ex.Message);
                 }
                 finally
                 {
                     Dispatcher.Invoke(() =>
                     {
+                        if (_shutdownRequested) return;
                         RunButton.IsEnabled = true;
                         ExportButton.IsEnabled = Results.Count > 0;
                         if (StatusText.Text == "검사 준비 중..." || StatusText.Text.StartsWith("CAM"))
@@ -166,6 +205,8 @@ namespace VisionBatchInspector
 
         private void InspectFolder(CameraInput input)
         {
+            if (_shutdownRequested) return;
+
             string[] imagePaths;
             try
             {
@@ -198,6 +239,8 @@ namespace VisionBatchInspector
                 return;
             }
 
+            if (_shutdownRequested) return;
+
             CogToolGroup job = null;
             var ngFolder = Path.Combine(input.Folder, "NG", input.Camera,
                 DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_" + Guid.NewGuid().ToString("N"));
@@ -215,6 +258,7 @@ namespace VisionBatchInspector
                 job.AbortRunOnToolFailure = false;
                 for (var index = 0; index < imagePaths.Length; index++)
                 {
+                    if (_shutdownRequested) break;
                     var path = imagePaths[index];
                     try
                     {
@@ -357,7 +401,8 @@ namespace VisionBatchInspector
             Dispatcher.Invoke(() =>
             {
                 Results.Add(result);
-                StatusText.Text = result.Camera + " 검사 중: " + result.FileName;
+                if (!_shutdownRequested)
+                    StatusText.Text = result.Camera + " 검사 중: " + result.FileName;
             });
         }
 

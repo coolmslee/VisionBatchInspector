@@ -16,6 +16,7 @@ The project defaults `CognexVisionProDir` to `C:\Program Files\Cognex\VisionPro\
 2. Select the image folder and corresponding `.vpp` file for CAM1, CAM2, or both. Leave both fields unselected for any camera not being inspected; use **선택 해제** to clear a camera's selection.
 3. Select **검사 시작** to inspect supported image files in each folder (top-level only; `.bmp`, `.jpg`, `.jpeg`, `.png`, `.tif`, `.tiff`).
 4. Review OK/NG/error results in the table and use **CSV 저장** to export them.
+5. Select **종료** or close the window to exit. If an inspection is running, the current image finishes and no further images are started before the application closes.
 
 Each folder is processed in filename order. Each image is run through its camera's VisionPro job, and the result uses the same `CogDataAnalysisTool1.Results.AggregatePass` check as the production inspection code.
 

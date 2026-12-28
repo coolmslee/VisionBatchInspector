@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Vision Batch Inspector" Height="680" Width="1050"
         MinHeight="520" MinWidth="800" WindowStartupLocation="CenterScreen">
-    <Grid Margin="16">
+    <Grid x:Name="MainContent" Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -65,6 +65,7 @@
                         Click="ExportCsv_Click" Content="CSV 저장" />
                 <Button x:Name="RunButton" Margin="4" Padding="18,7" Click="RunInspection_Click"
                         IsDefault="True" Content="검사 시작" />
+                <Button Margin="4" Padding="18,7" Click="Exit_Click" Content="종료" />
             </StackPanel>
         </DockPanel>
     </Grid>
