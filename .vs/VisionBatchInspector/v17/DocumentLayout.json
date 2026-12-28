@@ -1,12 +1,36 @@
 {
   "Version": 1,
   "WorkspaceRootPath": "D:\\NovaSoft\\0.1.Project Source \uBC0F \uAE30\uC220\uBB38\uC11C\\EMTECH(\uB3D9\uC9C4)\\DuPont\\Source\\VisionBatchInspector_SIM\\",
-  "Documents": [],
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{7CCF3D10-846A-4DBA-9124-A1A8FD3A5F9C}|VisionBatchInspector\\VisionBatchInspector.csproj|d:\\novasoft\\0.1.project source \uBC0F \uAE30\uC220\uBB38\uC11C\\emtech(\uB3D9\uC9C4)\\dupont\\source\\visionbatchinspector_sim\\visionbatchinspector\\mainwindow.xaml||{F11ACC28-31D1-4C80-A34B-F4E09D3D753C}",
+      "RelativeMoniker": "D:0:0:{7CCF3D10-846A-4DBA-9124-A1A8FD3A5F9C}|VisionBatchInspector\\VisionBatchInspector.csproj|solutionrelative:visionbatchinspector\\mainwindow.xaml||{F11ACC28-31D1-4C80-A34B-F4E09D3D753C}"
+    }
+  ],
   "DocumentGroupContainers": [
     {
       "Orientation": 0,
       "VerticalTabListWidth": 256,
-      "DocumentGroups": []
+      "DocumentGroups": [
+        {
+          "DockedWidth": 200,
+          "SelectedChildIndex": 0,
+          "Children": [
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "MainWindow.xaml",
+              "DocumentMoniker": "D:\\NovaSoft\\0.1.Project Source \uBC0F \uAE30\uC220\uBB38\uC11C\\EMTECH(\uB3D9\uC9C4)\\DuPont\\Source\\VisionBatchInspector_SIM\\VisionBatchInspector\\MainWindow.xaml",
+              "RelativeDocumentMoniker": "VisionBatchInspector\\MainWindow.xaml",
+              "ToolTip": "D:\\NovaSoft\\0.1.Project Source \uBC0F \uAE30\uC220\uBB38\uC11C\\EMTECH(\uB3D9\uC9C4)\\DuPont\\Source\\VisionBatchInspector_SIM\\VisionBatchInspector\\MainWindow.xaml",
+              "RelativeToolTip": "VisionBatchInspector\\MainWindow.xaml",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.003549|",
+              "WhenOpened": "2026-12-28T09:41:40.067Z",
+              "EditorCaption": ""
+            }
+          ]
+        }
+      ]
     }
   ]
 }
