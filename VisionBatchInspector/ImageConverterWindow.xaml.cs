@@ -1,0 +1,159 @@
+using System;
+using System.ComponentModel;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using Forms = System.Windows.Forms;
+
+namespace VisionBatchInspector
+{
+    public partial class ImageConverterWindow : Window
+    {
+        private bool _converting;
+
+        public ImageConverterWindow()
+        {
+            InitializeComponent();
+        }
+
+        protected override void OnClosing(CancelEventArgs e)
+        {
+            if (_converting)
+            {
+                e.Cancel = true;
+                MessageBox.Show("변환이 완료된 후 창을 닫을 수 있습니다.", "변환 진행 중",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            base.OnClosing(e);
+        }
+
+        private void BrowseSource_Click(object sender, RoutedEventArgs e)
+        {
+            SelectFolder(SourceFolderText, "변환할 BMP 이미지 폴더 선택", false);
+        }
+
+        private void BrowseDestination_Click(object sender, RoutedEventArgs e)
+        {
+            SelectFolder(DestinationFolderText, "변환된 이미지를 저장할 폴더 선택", true);
+        }
+
+        private static void SelectFolder(TextBox textBox, string description, bool allowNewFolder)
+        {
+            using (var dialog = new Forms.FolderBrowserDialog
+            {
+                Description = description,
+                ShowNewFolderButton = allowNewFolder,
+                SelectedPath = textBox.Text
+            })
+            {
+                if (dialog.ShowDialog() == Forms.DialogResult.OK)
+                    textBox.Text = dialog.SelectedPath;
+            }
+        }
+
+        private async void Convert_Click(object sender, RoutedEventArgs e)
+        {
+            var source = SourceFolderText.Text.Trim();
+            var destination = DestinationFolderText.Text.Trim();
+            if (!Directory.Exists(source) || !Directory.Exists(destination))
+            {
+                MessageBox.Show("존재하는 원본 폴더와 저장 폴더를 선택하세요.", "변환 설정",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var formats = new[] { ImageFormat.Jpeg, ImageFormat.Png, ImageFormat.Tiff, ImageFormat.Gif };
+            var extensions = new[] { ".jpg", ".png", ".tif", ".gif" };
+            var format = formats[FormatCombo.SelectedIndex];
+            var extension = extensions[FormatCombo.SelectedIndex];
+            _converting = true;
+            ConvertButton.IsEnabled = false;
+            LogText.Clear();
+            ConversionStatusText.Text = "변환 중...";
+            try
+            {
+                var result = await Task.Run(() => ConvertFolder(source, destination, extension, format));
+                LogText.Text = result.Details;
+                ConversionStatusText.Text = "완료: 성공 " + result.Success + "건, 건너뜀 " + result.Skipped
+                    + "건, 오류 " + result.Errors + "건";
+            }
+            catch (Exception ex)
+            {
+                ConversionStatusText.Text = "변환 중단";
+                MessageBox.Show("변환을 시작하지 못했습니다.\n" + ex.Message, "변환 오류",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                _converting = false;
+                ConvertButton.IsEnabled = true;
+            }
+        }
+
+        private static ConversionResult ConvertFolder(string source, string destination, string extension, ImageFormat format)
+        {
+            var result = new ConversionResult();
+            var log = new StringBuilder();
+            var files = Directory.GetFiles(source)
+                .Where(path => string.Equals(Path.GetExtension(path), ".bmp", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            if (files.Length == 0)
+                log.AppendLine("원본 폴더에 BMP 파일이 없습니다.");
+
+            foreach (var file in files)
+            {
+                var outputPath = Path.Combine(destination, Path.GetFileNameWithoutExtension(file) + extension);
+                if (File.Exists(outputPath))
+                {
+                    result.Skipped++;
+                    log.AppendLine("건너뜀 (파일 존재): " + outputPath);
+                    continue;
+                }
+
+                var created = false;
+                try
+                {
+                    using (var image = System.Drawing.Image.FromFile(file))
+                    using (var output = new FileStream(outputPath, FileMode.CreateNew, FileAccess.Write))
+                    {
+                        created = true;
+                        image.Save(output, format);
+                    }
+                    result.Success++;
+                }
+                catch (Exception ex)
+                {
+                    result.Errors++;
+                    log.AppendLine("오류: " + file + " - " + ex.Message);
+                    if (created)
+                    {
+                        try
+                        {
+                            File.Delete(outputPath);
+                        }
+                        catch (Exception cleanupException)
+                        {
+                            log.AppendLine("불완전한 파일 삭제 실패: " + outputPath + " - " + cleanupException.Message);
+                        }
+                    }
+                }
+            }
+            result.Details = log.ToString();
+            return result;
+        }
+
+        private sealed class ConversionResult
+        {
+            public int Success;
+            public int Skipped;
+            public int Errors;
+            public string Details;
+        }
+    }
+}
