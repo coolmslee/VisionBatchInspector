@@ -105,16 +105,34 @@ namespace VisionBatchInspector
             var destinationRoot = Path.GetFullPath(destination);
             var sourcePrefix = sourceRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
                 + Path.DirectorySeparatorChar;
-            var files = Directory.GetFiles(sourceRoot, "*", SearchOption.AllDirectories)
-                .Where(path => string.Equals(Path.GetExtension(path), ".bmp", StringComparison.OrdinalIgnoreCase))
-                .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-
-            if (files.Length == 0)
+            ConvertDirectory(sourceRoot, sourcePrefix, destinationRoot, extension, format, progress, result);
+            if (result.FilesFound == 0 && result.Errors == 0)
                 progress.Report("원본 폴더와 하위 폴더에 BMP 파일이 없습니다.");
+
+            return result;
+        }
+
+        private static void ConvertDirectory(string sourceDirectory, string sourcePrefix, string destinationRoot,
+            string extension, ImageFormat format, IProgress<string> progress, ConversionResult result)
+        {
+            string[] files;
+            try
+            {
+                files = Directory.GetFiles(sourceDirectory)
+                    .Where(path => string.Equals(Path.GetExtension(path), ".bmp", StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+            }
+            catch (Exception ex)
+            {
+                result.Errors++;
+                progress.Report("폴더 파일 검색 오류: " + sourceDirectory + " - " + ex.Message);
+                files = new string[0];
+            }
 
             foreach (var file in files)
             {
+                result.FilesFound++;
                 var relativeDirectory = Path.GetDirectoryName(file.Substring(sourcePrefix.Length));
                 var outputDirectory = string.IsNullOrEmpty(relativeDirectory)
                     ? destinationRoot
@@ -157,11 +175,28 @@ namespace VisionBatchInspector
                     }
                 }
             }
-            return result;
+
+            string[] subdirectories;
+            try
+            {
+                subdirectories = Directory.GetDirectories(sourceDirectory)
+                    .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+            }
+            catch (Exception ex)
+            {
+                result.Errors++;
+                progress.Report("하위 폴더 검색 오류: " + sourceDirectory + " - " + ex.Message);
+                return;
+            }
+
+            foreach (var subdirectory in subdirectories)
+                ConvertDirectory(subdirectory, sourcePrefix, destinationRoot, extension, format, progress, result);
         }
 
         private sealed class ConversionResult
         {
+            public int FilesFound;
             public int Success;
             public int Skipped;
             public int Errors;
