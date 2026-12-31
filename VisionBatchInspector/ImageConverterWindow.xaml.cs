@@ -72,11 +72,21 @@ namespace VisionBatchInspector
             _converting = true;
             ConvertButton.IsEnabled = false;
             LogText.Clear();
-            ConversionStatusText.Text = "변환 중...";
-            var progress = new Progress<string>(message =>
+            ConversionStatusText.Text = "변환 대상 파일 검색 중... · 건너뜀 0 · 오류 0";
+            var progress = new Progress<ConversionProgress>(update =>
             {
-                LogText.AppendText(message + Environment.NewLine);
-                LogText.ScrollToEnd();
+                if (!string.IsNullOrEmpty(update.Message))
+                {
+                    LogText.AppendText(update.Message + Environment.NewLine);
+                    LogText.ScrollToEnd();
+                }
+
+                if (update.Total.HasValue)
+                    ConversionStatusText.Text = "변환 성공 " + update.Success + " / 전체 "
+                        + update.Total.Value + "개 · 건너뜀 " + update.Skipped + " · 오류 " + update.Errors;
+                else
+                    ConversionStatusText.Text = "변환 대상 파일 검색 중... · 건너뜀 "
+                        + update.Skipped + " · 오류 " + update.Errors;
             });
             try
             {
@@ -98,27 +108,37 @@ namespace VisionBatchInspector
         }
 
         private static ConversionResult ConvertFolder(string source, string destination, string extension,
-            ImageFormat format, IProgress<string> progress)
+            ImageFormat format, IProgress<ConversionProgress> progress)
         {
             var result = new ConversionResult();
             var sourceRoot = Path.GetFullPath(source);
             var destinationRoot = Path.GetFullPath(destination);
             var sourcePrefix = sourceRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
                 + Path.DirectorySeparatorChar;
-            ConvertDirectory(sourceRoot, sourcePrefix, destinationRoot, extension, format, progress, result);
+            var files = new System.Collections.Generic.List<string>();
+            FindFiles(sourceRoot, files, progress, result);
+            result.FilesFound = files.Count;
+            progress.Report(new ConversionProgress(result.Success, result.Skipped, result.Errors,
+                result.FilesFound, null));
+
+            foreach (var file in files)
+                ConvertFile(file, sourcePrefix, destinationRoot, extension, format, progress, result);
+
             if (result.FilesFound == 0 && result.Errors == 0)
-                progress.Report("원본 폴더와 하위 폴더에 BMP 파일이 없습니다.");
+                progress.Report(new ConversionProgress(result.Success, result.Skipped, result.Errors,
+                    result.FilesFound,
+                    "원본 폴더와 하위 폴더에 BMP 파일이 없습니다."));
 
             return result;
         }
 
-        private static void ConvertDirectory(string sourceDirectory, string sourcePrefix, string destinationRoot,
-            string extension, ImageFormat format, IProgress<string> progress, ConversionResult result)
+        private static void FindFiles(string sourceDirectory, System.Collections.Generic.List<string> files,
+            IProgress<ConversionProgress> progress, ConversionResult result)
         {
-            string[] files;
+            string[] currentFiles;
             try
             {
-                files = Directory.GetFiles(sourceDirectory)
+                currentFiles = Directory.GetFiles(sourceDirectory)
                     .Where(path => string.Equals(Path.GetExtension(path), ".bmp", StringComparison.OrdinalIgnoreCase))
                     .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
                     .ToArray();
@@ -126,55 +146,12 @@ namespace VisionBatchInspector
             catch (Exception ex)
             {
                 result.Errors++;
-                progress.Report("폴더 파일 검색 오류: " + sourceDirectory + " - " + ex.Message);
-                files = new string[0];
+                progress.Report(new ConversionProgress(result.Success, result.Skipped, result.Errors, null,
+                    "폴더 파일 검색 오류: " + sourceDirectory + " - " + ex.Message));
+                currentFiles = new string[0];
             }
 
-            foreach (var file in files)
-            {
-                result.FilesFound++;
-                var relativeDirectory = Path.GetDirectoryName(file.Substring(sourcePrefix.Length));
-                var outputDirectory = string.IsNullOrEmpty(relativeDirectory)
-                    ? destinationRoot
-                    : Path.Combine(destinationRoot, relativeDirectory);
-                var outputPath = Path.Combine(outputDirectory, Path.GetFileNameWithoutExtension(file) + extension);
-                if (File.Exists(outputPath))
-                {
-                    result.Skipped++;
-                    progress.Report("건너뜀 (파일 존재): " + outputPath);
-                    continue;
-                }
-
-                var created = false;
-                try
-                {
-                    Directory.CreateDirectory(outputDirectory);
-                    using (var image = System.Drawing.Image.FromFile(file))
-                    using (var output = new FileStream(outputPath, FileMode.CreateNew, FileAccess.Write))
-                    {
-                        created = true;
-                        image.Save(output, format);
-                    }
-                    result.Success++;
-                    progress.Report("완료: " + file + " -> " + outputPath);
-                }
-                catch (Exception ex)
-                {
-                    result.Errors++;
-                    progress.Report("오류: " + file + " - " + ex.Message);
-                    if (created)
-                    {
-                        try
-                        {
-                            File.Delete(outputPath);
-                        }
-                        catch (Exception cleanupException)
-                        {
-                            progress.Report("불완전한 파일 삭제 실패: " + outputPath + " - " + cleanupException.Message);
-                        }
-                    }
-                }
-            }
+            files.AddRange(currentFiles);
 
             string[] subdirectories;
             try
@@ -186,12 +163,67 @@ namespace VisionBatchInspector
             catch (Exception ex)
             {
                 result.Errors++;
-                progress.Report("하위 폴더 검색 오류: " + sourceDirectory + " - " + ex.Message);
+                progress.Report(new ConversionProgress(result.Success, result.Skipped, result.Errors, null,
+                    "하위 폴더 검색 오류: " + sourceDirectory + " - " + ex.Message));
                 return;
             }
 
             foreach (var subdirectory in subdirectories)
-                ConvertDirectory(subdirectory, sourcePrefix, destinationRoot, extension, format, progress, result);
+                FindFiles(subdirectory, files, progress, result);
+        }
+
+        private static void ConvertFile(string file, string sourcePrefix, string destinationRoot,
+            string extension, ImageFormat format, IProgress<ConversionProgress> progress, ConversionResult result)
+        {
+            var relativeDirectory = Path.GetDirectoryName(file.Substring(sourcePrefix.Length));
+            var outputDirectory = string.IsNullOrEmpty(relativeDirectory)
+                ? destinationRoot
+                : Path.Combine(destinationRoot, relativeDirectory);
+            var outputPath = Path.Combine(outputDirectory, Path.GetFileNameWithoutExtension(file) + extension);
+            if (File.Exists(outputPath))
+            {
+                result.Skipped++;
+                progress.Report(new ConversionProgress(result.Success, result.Skipped, result.Errors,
+                    result.FilesFound,
+                    "건너뜀 (파일 존재): " + outputPath));
+                return;
+            }
+
+            var created = false;
+            try
+            {
+                Directory.CreateDirectory(outputDirectory);
+                using (var image = System.Drawing.Image.FromFile(file))
+                using (var output = new FileStream(outputPath, FileMode.CreateNew, FileAccess.Write))
+                {
+                    created = true;
+                    image.Save(output, format);
+                }
+                result.Success++;
+                progress.Report(new ConversionProgress(result.Success, result.Skipped, result.Errors,
+                    result.FilesFound,
+                    "완료: " + file + " -> " + outputPath));
+            }
+            catch (Exception ex)
+            {
+                result.Errors++;
+                progress.Report(new ConversionProgress(result.Success, result.Skipped, result.Errors,
+                    result.FilesFound,
+                    "오류: " + file + " - " + ex.Message));
+                if (created)
+                {
+                    try
+                    {
+                        File.Delete(outputPath);
+                    }
+                    catch (Exception cleanupException)
+                    {
+                        progress.Report(new ConversionProgress(result.Success, result.Skipped, result.Errors,
+                            result.FilesFound,
+                            "불완전한 파일 삭제 실패: " + outputPath + " - " + cleanupException.Message));
+                    }
+                }
+            }
         }
 
         private sealed class ConversionResult
@@ -200,6 +232,24 @@ namespace VisionBatchInspector
             public int Success;
             public int Skipped;
             public int Errors;
+        }
+
+        private sealed class ConversionProgress
+        {
+            public ConversionProgress(int success, int skipped, int errors, int? total, string message)
+            {
+                Success = success;
+                Skipped = skipped;
+                Errors = errors;
+                Total = total;
+                Message = message;
+            }
+
+            public int Success { get; private set; }
+            public int Skipped { get; private set; }
+            public int Errors { get; private set; }
+            public int? Total { get; private set; }
+            public string Message { get; private set; }
         }
     }
 }
