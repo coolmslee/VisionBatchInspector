@@ -3,7 +3,6 @@ using System.ComponentModel;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -74,10 +73,14 @@ namespace VisionBatchInspector
             ConvertButton.IsEnabled = false;
             LogText.Clear();
             ConversionStatusText.Text = "변환 중...";
+            var progress = new Progress<string>(message =>
+            {
+                LogText.AppendText(message + Environment.NewLine);
+                LogText.ScrollToEnd();
+            });
             try
             {
-                var result = await Task.Run(() => ConvertFolder(source, destination, extension, format));
-                LogText.Text = result.Details;
+                var result = await Task.Run(() => ConvertFolder(source, destination, extension, format, progress));
                 ConversionStatusText.Text = "완료: 성공 " + result.Success + "건, 건너뜀 " + result.Skipped
                     + "건, 오류 " + result.Errors + "건";
             }
@@ -94,31 +97,40 @@ namespace VisionBatchInspector
             }
         }
 
-        private static ConversionResult ConvertFolder(string source, string destination, string extension, ImageFormat format)
+        private static ConversionResult ConvertFolder(string source, string destination, string extension,
+            ImageFormat format, IProgress<string> progress)
         {
             var result = new ConversionResult();
-            var log = new StringBuilder();
-            var files = Directory.GetFiles(source)
+            var sourceRoot = Path.GetFullPath(source);
+            var destinationRoot = Path.GetFullPath(destination);
+            var sourcePrefix = sourceRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            var files = Directory.GetFiles(sourceRoot, "*", SearchOption.AllDirectories)
                 .Where(path => string.Equals(Path.GetExtension(path), ".bmp", StringComparison.OrdinalIgnoreCase))
                 .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
 
             if (files.Length == 0)
-                log.AppendLine("원본 폴더에 BMP 파일이 없습니다.");
+                progress.Report("원본 폴더와 하위 폴더에 BMP 파일이 없습니다.");
 
             foreach (var file in files)
             {
-                var outputPath = Path.Combine(destination, Path.GetFileNameWithoutExtension(file) + extension);
+                var relativeDirectory = Path.GetDirectoryName(file.Substring(sourcePrefix.Length));
+                var outputDirectory = string.IsNullOrEmpty(relativeDirectory)
+                    ? destinationRoot
+                    : Path.Combine(destinationRoot, relativeDirectory);
+                var outputPath = Path.Combine(outputDirectory, Path.GetFileNameWithoutExtension(file) + extension);
                 if (File.Exists(outputPath))
                 {
                     result.Skipped++;
-                    log.AppendLine("건너뜀 (파일 존재): " + outputPath);
+                    progress.Report("건너뜀 (파일 존재): " + outputPath);
                     continue;
                 }
 
                 var created = false;
                 try
                 {
+                    Directory.CreateDirectory(outputDirectory);
                     using (var image = System.Drawing.Image.FromFile(file))
                     using (var output = new FileStream(outputPath, FileMode.CreateNew, FileAccess.Write))
                     {
@@ -126,11 +138,12 @@ namespace VisionBatchInspector
                         image.Save(output, format);
                     }
                     result.Success++;
+                    progress.Report("완료: " + file + " -> " + outputPath);
                 }
                 catch (Exception ex)
                 {
                     result.Errors++;
-                    log.AppendLine("오류: " + file + " - " + ex.Message);
+                    progress.Report("오류: " + file + " - " + ex.Message);
                     if (created)
                     {
                         try
@@ -139,12 +152,11 @@ namespace VisionBatchInspector
                         }
                         catch (Exception cleanupException)
                         {
-                            log.AppendLine("불완전한 파일 삭제 실패: " + outputPath + " - " + cleanupException.Message);
+                            progress.Report("불완전한 파일 삭제 실패: " + outputPath + " - " + cleanupException.Message);
                         }
                     }
                 }
             }
-            result.Details = log.ToString();
             return result;
         }
 
@@ -153,7 +165,6 @@ namespace VisionBatchInspector
             public int Success;
             public int Skipped;
             public int Errors;
-            public string Details;
         }
     }
 }
