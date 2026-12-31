@@ -95,10 +95,17 @@
       <DependentUpon>App.xaml</DependentUpon>
     </Compile>
     <Compile Include="InspectionResult.cs" />
+    <Compile Include="ImageConverterWindow.xaml.cs">
+      <DependentUpon>ImageConverterWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="MainWindow.xaml.cs">
       <DependentUpon>MainWindow.xaml</DependentUpon>
     </Compile>
     <Page Include="MainWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="ImageConverterWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>

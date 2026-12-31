@@ -59,14 +59,16 @@
         </DataGrid>
 
         <DockPanel Grid.Row="3" Margin="0,12,0,0">
-            <TextBlock x:Name="StatusText" VerticalAlignment="Center" Text="검사할 CAM 폴더와 VPP를 선택하세요." />
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                <Button Margin="4" Padding="14,7" Click="OpenImageConverter_Click" Content="BMP 일괄 변환" />
                 <Button x:Name="ExportButton" Margin="4" Padding="14,7" IsEnabled="False"
                         Click="ExportCsv_Click" Content="CSV 저장" />
                 <Button x:Name="RunButton" Margin="4" Padding="18,7" Click="RunInspection_Click"
                         IsDefault="True" Content="검사 시작" />
                 <Button Margin="4" Padding="18,7" Click="Exit_Click" Content="종료" />
             </StackPanel>
+            <TextBlock x:Name="StatusText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       Text="검사할 CAM 폴더와 VPP를 선택하세요." />
         </DockPanel>
     </Grid>
 </Window>

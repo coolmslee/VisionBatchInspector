@@ -49,6 +49,12 @@ namespace VisionBatchInspector
             Close();
         }
 
+        private void OpenImageConverter_Click(object sender, RoutedEventArgs e)
+        {
+            var window = new ImageConverterWindow { Owner = this };
+            window.ShowDialog();
+        }
+
         protected override async void OnClosing(CancelEventArgs e)
         {
             base.OnClosing(e);
